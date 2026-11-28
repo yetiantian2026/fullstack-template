@@ -88,6 +88,7 @@ async function submit() {
 async function run(id, action, body, okText) {
   message.value = ''
   msgError.value = ''
+
   try {
     await api(`/api/applications/${id}/${action}`, {
       method: 'POST',
@@ -97,7 +98,7 @@ async function run(id, action, body, okText) {
     message.value = okText
     await load()
   } catch (e) {
-    message.value = e.message
+    msgError.value = e.message
   }
 }
 
@@ -134,113 +135,235 @@ onMounted(load)
 
 <template>
   <div class="page">
-    <h1>经费申请 · 项目 {{ projectId }}</h1>
-        <div class="toolbar">
-      <label>
-        当前身份
+    <header class="header">
+      <div>
+        <h1>经费申请</h1>
+        <p class="subtitle">项目 {{ projectId }}<template v-if="summary"> · {{ summary.name }}</template></p>
+      </div>
+      <label class="identity">
+        <span>当前身份</span>
         <select v-model="currentUserId">
           <option v-for="m in members" :key="m.id" :value="m.id">
             {{ m.name }}（{{ m.role }}）
           </option>
         </select>
       </label>
-    </div>
-        <div v-if="summary" class="summary">
-      <span>总额 <b>{{ summary.total }}</b></span>
-      <span>可用 <b>{{ summary.available }}</b></span>
-      <span>冻结 <b>{{ summary.frozen }}</b></span>
-      <span>已用 <b>{{ summary.used }}</b></span>
-    </div>
+    </header>
 
-    <section class="form">
-      <input v-model="form.purpose" placeholder="用途" />
-      <input v-model="form.amount" placeholder="金额" type="number" step="0.01" />
-      <button :disabled="submitting" @click="submit">
-        {{ submitting ? '提交中…' : '提交申请' }}
-      </button>
+    <section v-if="summary" class="stats">
+      <div class="stat">
+        <span class="stat-label">总预算</span>
+        <span class="stat-value">{{ summary.total }}</span>
+      </div>
+      <div class="stat">
+        <span class="stat-label">可用</span>
+        <span class="stat-value is-available">{{ summary.available }}</span>
+      </div>
+      <div class="stat">
+        <span class="stat-label">冻结</span>
+        <span class="stat-value is-frozen">{{ summary.frozen }}</span>
+      </div>
+      <div class="stat">
+        <span class="stat-label">已使用</span>
+        <span class="stat-value is-used">{{ summary.used }}</span>
+      </div>
     </section>
 
-    <p v-if="message" class="msg">{{ message }}</p>
-    <p v-if="loading" class="tip">加载中…</p>
-    <p v-else-if="error" class="msg error">{{ error }}</p>
-    <p v-if="msgError" class="msg error">{{ msgError }}</p>
+    <section class="card">
+      <h2>发起申请</h2>
+      <div class="form-row">
+        <input v-model="form.purpose" placeholder="用途，例如：采购温湿度传感器" />
+        <input v-model="form.amount" placeholder="金额" type="number" step="0.01" />
+        <button class="btn btn-primary" :disabled="submitting" @click="submit">
+          {{ submitting ? '提交中…' : '提交申请' }}
+        </button>
+      </div>
+      <p v-if="message" class="msg is-success">{{ message }}</p>
+      <p v-if="msgError" class="msg is-error">{{ msgError }}</p>
+    </section>
 
-    <table v-else>
-      <thead>
-        <tr>
-          <th>编号</th><th>申请人</th><th>用途</th>
-          <th>申请</th><th>批准</th><th>实际</th>
-          <th>状态</th><th>操作</th>
-        </tr>
-      </thead>
-      <tbody>
-        <tr v-for="a in list" :key="a.id">
-          <td>{{ a.id }}</td>
-          <td>{{ a.applicant?.name }}</td>
-          <td>{{ a.purpose }}</td>
-          <td>{{ a.applyAmount ?? '—' }}</td>
-          <td>{{ a.approvedAmount ?? '—' }}</td>
-          <td>{{ a.actualAmount ?? '—' }}</td>
-          <td>{{ stateText[a.state] ?? a.state }}</td>
-          <td class="ops">
-            <template v-if="a.state === 'PENDING_L1'">
-              <button @click="approve(a)">批准</button>
-              <button @click="reject(a)">驳回</button>
-              <button @click="cancel(a)">取消</button>
-            </template>
-            <template v-else-if="a.state === 'APPROVED'">
-              <button @click="settle(a)">结算</button>
-              <button @click="cancel(a)">取消</button>
-            </template>
-            <span v-else class="tip">—</span>
-          </td>
-        </tr>
-        <tr v-if="list.length === 0">
-          <td colspan="8" class="tip">还没有申请</td>
-        </tr>
-      </tbody>
-    </table>
+    <section class="card">
+      <h2>申请列表</h2>
+      <p v-if="loading" class="tip">加载中…</p>
+      <p v-else-if="error" class="msg is-error">{{ error }}</p>
+      <table v-else>
+        <thead>
+          <tr>
+            <th>编号</th>
+            <th>申请人</th>
+            <th>用途</th>
+            <th class="num">申请</th>
+            <th class="num">批准</th>
+            <th class="num">实际</th>
+            <th>状态</th>
+            <th>操作</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr v-for="a in list" :key="a.id">
+            <td class="muted">#{{ a.id }}</td>
+            <td>{{ a.applicant?.name }}</td>
+            <td>{{ a.purpose }}</td>
+            <td class="num">{{ a.applyAmount ?? '—' }}</td>
+            <td class="num">{{ a.approvedAmount ?? '—' }}</td>
+            <td class="num">{{ a.actualAmount ?? '—' }}</td>
+            <td>
+              <span class="badge" :class="'badge-' + a.state">{{ stateText[a.state] ?? a.state }}</span>
+            </td>
+            <td class="ops">
+              <template v-if="a.state === 'PENDING_L1'">
+                <button class="btn btn-sm" @click="approve(a)">批准</button>
+                <button class="btn btn-sm" @click="reject(a)">驳回</button>
+                <button class="btn btn-sm btn-ghost" @click="cancel(a)">取消</button>
+              </template>
+              <template v-else-if="a.state === 'APPROVED'">
+                <button class="btn btn-sm btn-primary" @click="settle(a)">结算</button>
+                <button class="btn btn-sm btn-ghost" @click="cancel(a)">取消</button>
+              </template>
+              <span v-else class="muted">—</span>
+            </td>
+          </tr>
+          <tr v-if="list.length === 0">
+            <td colspan="8" class="tip">还没有申请</td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
   </div>
 </template>
 
 <style scoped>
-.toolbar {
-  margin-bottom: 12px;
-  font-size: 14px;
+/* 整体：居中的内容区 + 浅灰背景 */
+.page {
+  max-width: 1100px;
+  margin: 0 auto;
+  padding: 32px 24px 64px;
+  font-family: system-ui, -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif;
+  color: #1f2328;
+  background: #f6f7f9;
+  min-height: 100vh;
 }
-.toolbar select {
-  margin-left: 8px;
-  padding: 4px 8px;
-  border: 1px solid #ccc;
-  border-radius: 4px;
-}
-.page { max-width: 1100px; margin: 40px auto; font-family: system-ui, sans-serif; }
-h1 { font-size: 20px; margin-bottom: 16px; }
-.form { display: flex; gap: 8px; margin-bottom: 12px; }
-.form input { padding: 6px 10px; border: 1px solid #ccc; border-radius: 4px; }
-.form input:first-child { flex: 1; }
-.form input:nth-child(2) { width: 120px; }
-button { padding: 6px 12px; border: 1px solid #ccc; background: #fff; border-radius: 4px; cursor: pointer; }
-button:hover { background: #f0f0f0; }
-button:disabled { opacity: .5; cursor: default; }
-table { width: 100%; border-collapse: collapse; font-size: 14px; }
-th, td { border: 1px solid #ddd; padding: 8px 10px; text-align: left; }
-th { background: #f5f5f5; font-weight: 600; }
-tbody tr:nth-child(even) { background: #fafafa; }
-.ops { display: flex; gap: 6px; }
-.ops button { padding: 3px 8px; font-size: 13px; }
-.msg { color: #060; margin: 8px 0; }
-.msg.error { color: #c00; }
-.tip { color: #666; }
-.summary {
+h1 { font-size: 22px; margin: 0 0 4px; }
+h2 { font-size: 15px; margin: 0 0 16px; color: #4b5563; font-weight: 600; }
+
+/* 顶部：标题在左，身份选择在右 */
+.header {
   display: flex;
-  gap: 28px;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 20px;
+}
+.subtitle { margin: 0; font-size: 13px; color: #6b7280; }
+.identity { font-size: 13px; color: #4b5563; }
+.identity select {
+  margin-left: 8px;
+  padding: 6px 10px;
+  border: 1px solid #d0d7de;
+  border-radius: 6px;
+  background: #fff;
+  font-size: 13px;
+}
+
+/* 四个数字块：等宽排列 */
+.stats {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 12px;
+  margin-bottom: 20px;
+}
+.stat {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 16px 18px;
+  background: #fff;
+  border: 1px solid #e5e7eb;
+  border-radius: 10px;
+}
+.stat-label { font-size: 12px; color: #6b7280; }
+.stat-value { font-size: 22px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.is-available { color: #15803d; }
+.is-frozen { color: #b45309; }
+.is-used { color: #4b5563; }
+
+/* 卡片：白底 + 圆角 + 轻阴影 */
+.card {
+  background: #fff;
+  border: 1px solid #e5e7eb;
+  border-radius: 10px;
+  padding: 20px;
   margin-bottom: 16px;
-  padding: 12px 16px;
-  background: #f8f8f8;
-  border: 1px solid #eee;
+  box-shadow: 0 1px 2px rgba(16, 24, 40, .04);
+}
+
+/* 表单一行排开 */
+.form-row { display: flex; gap: 10px; }
+.form-row input {
+  padding: 8px 12px;
+  border: 1px solid #d0d7de;
   border-radius: 6px;
   font-size: 14px;
+  outline: none;
 }
-.summary b { font-size: 16px; color: #333; }
+.form-row input:first-child { flex: 1; }
+.form-row input:nth-child(2) { width: 140px; font-variant-numeric: tabular-nums; }
+.form-row input:focus { border-color: #2563eb; box-shadow: 0 0 0 3px rgba(37, 99, 235, .12); }
+
+/* 按钮：主次分明 */
+.btn {
+  padding: 8px 14px;
+  border: 1px solid #d0d7de;
+  background: #fff;
+  border-radius: 6px;
+  font-size: 13px;
+  cursor: pointer;
+  transition: background .15s;
+}
+.btn:hover { background: #f3f4f6; }
+.btn:disabled { opacity: .5; cursor: default; }
+.btn-primary { background: #2563eb; border-color: #2563eb; color: #fff; }
+.btn-primary:hover { background: #1d4ed8; }
+.btn-ghost { border-color: transparent; color: #6b7280; }
+.btn-ghost:hover { background: #f3f4f6; color: #374151; }
+.btn-sm { padding: 4px 10px; font-size: 12px; }
+
+/* 表格 */
+table { width: 100%; border-collapse: collapse; font-size: 13px; }
+th {
+  text-align: left;
+  font-weight: 600;
+  color: #6b7280;
+  font-size: 12px;
+  padding: 10px 12px;
+  border-bottom: 1px solid #e5e7eb;
+  background: #fafbfc;
+}
+td { padding: 12px; border-bottom: 1px solid #f0f1f3; }
+tbody tr:last-child td { border-bottom: none; }
+tbody tr:hover { background: #fafbfc; }
+.num { text-align: right; font-variant-numeric: tabular-nums; }
+.muted { color: #9ca3af; }
+.ops { display: flex; gap: 6px; }
+
+/* 状态标签：用颜色区分六种状态 */
+.badge {
+  display: inline-block;
+  padding: 2px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.badge-DRAFT      { background: #f3f4f6; color: #4b5563; }
+.badge-PENDING_L1 { background: #fef3c7; color: #92400e; }
+.badge-APPROVED   { background: #dbeafe; color: #1e40af; }
+.badge-SETTLED    { background: #dcfce7; color: #166534; }
+.badge-REJECTED   { background: #fee2e2; color: #991b1b; }
+.badge-CANCELED   { background: #f3f4f6; color: #6b7280; }
+
+/* 提示 */
+.msg { margin: 12px 0 0; font-size: 13px; }
+.msg.is-success { color: #15803d; }
+.msg.is-error { color: #b91c1c; }
+.tip { color: #9ca3af; font-size: 13px; padding: 12px 0; }
 </style>
