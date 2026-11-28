@@ -78,14 +78,25 @@ public class ApplicationService {
                 .orElseThrow(() -> new ForbiddenException("用户不存在"));
     }
 
+    private void requireRole(Member me, String role, String action) {
+        if (!role.equals(me.getRole())) {
+            throw new ForbiddenException("只有" + role + "可以" + action);
+        }
+    }
+
     private Application findApplication(Long id) {
         return applicationRepository.findById(id)
                 .orElseThrow(() -> new RuntimeException("申请不存在"));
     }
 
     @Transactional
-    public void approve(Long id, BigDecimal amount) {
+    public void approve(Long id,Long userId, BigDecimal amount) {
         Application app = findApplication(id);
+        Member me = currentUser(userId);
+        requireRole(me, "老师", "审批");
+        if (me.getId().equals(app.getApplicant().getId())) {
+            throw new ForbiddenException("不能审批自己的申请");
+        }
 
         if (app.getState() != State.PENDING_L1) {
             throw new RuntimeException("当前状态不允许审批");
@@ -100,8 +111,10 @@ public class ApplicationService {
     }
 
     @Transactional
-    public void settle(Long id, BigDecimal actual) {
+    public void settle(Long id, Long userId,BigDecimal actual) {
         Application app = findApplication(id);
+        Member me = currentUser(userId);
+        requireRole(me, "财务", "结算");
 
         if (app.getState() != State.APPROVED) {
             throw new RuntimeException("没审批通过不能结算");
@@ -117,9 +130,14 @@ public class ApplicationService {
     }
 
     @Transactional
-    public void reject(Long id, String reason) {
+    public void reject(Long id,Long userId, String reason) {
         Application app = findApplication(id);
+        Member me = currentUser(userId);
 
+        requireRole(me, "老师", "驳回");
+        if (me.getId().equals(app.getApplicant().getId())) {
+            throw new ForbiddenException("不能驳回自己的申请");
+        }
         if (app.getState() != State.PENDING_L1) {
             throw new RuntimeException("当前状态不允许驳回");
         }
@@ -134,9 +152,13 @@ public class ApplicationService {
 
     // 4. 取消
     @Transactional
-    public void cancel(Long id, String reason) {
+    public void cancel(Long id, Long userId,String reason) {
         Application app = findApplication(id);
+        Member me = currentUser(userId);
 
+        if (!me.getId().equals(app.getApplicant().getId())) {
+            throw new ForbiddenException("只能取消自己的申请");
+        }
         if (app.getState() != State.PENDING_L1 && app.getState() != State.APPROVED) {
             throw new RuntimeException("当前状态不允许取消");
         }
