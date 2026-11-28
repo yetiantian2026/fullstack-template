@@ -29,26 +29,34 @@ public class ApplicationController {
     }
 
     @PostMapping("/{id}/approve")
-    public Application approve(@PathVariable Long id, @RequestBody AmountRequest req) {
-        service.approve(id, req.amount());
+    public Application approve(@PathVariable Long id,
+                               @RequestHeader("X-User-Id") Long userId,
+                               @RequestBody AmountRequest req) {
+        service.approve(id, userId, req.amount());
         return service.get(id);
     }
 
     @PostMapping("/{id}/settle")
-    public Application settle(@PathVariable Long id, @RequestBody AmountRequest req) {
-        service.settle(id, req.amount());
+    public Application settle(@PathVariable Long id,
+                              @RequestHeader("X-User-Id") Long userId,
+                              @RequestBody AmountRequest req) {
+        service.settle(id, userId, req.amount());
         return service.get(id);
     }
 
     @PostMapping("/{id}/reject")
-    public Application reject(@PathVariable Long id, @RequestBody ReasonRequest req) {
-        service.reject(id, req.reason());
+    public Application reject(@PathVariable Long id,
+                              @RequestHeader("X-User-Id") Long userId,
+                              @RequestBody ReasonRequest req) {
+        service.reject(id, userId, req.reason());
         return service.get(id);
     }
 
     @PostMapping("/{id}/cancel")
-    public Application cancel(@PathVariable Long id, @RequestBody ReasonRequest req) {
-        service.cancel(id, req.reason());
+    public Application cancel(@PathVariable Long id,
+                              @RequestHeader("X-User-Id") Long userId,
+                              @RequestBody ReasonRequest req) {
+        service.cancel(id, userId, req.reason());
         return service.get(id);
     }
 
