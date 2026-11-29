@@ -58,8 +58,9 @@ async function load() {
 
 async function submit() {
   message.value = ''
+  msgError.value = ''
   if (!form.value.purpose.trim()) {
-    message.value = '请填写用途'
+    msgError.value = '请填写用途'
     return
   }
   submitting.value = true
