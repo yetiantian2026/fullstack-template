@@ -2,7 +2,6 @@
 import { ref, onMounted,watch } from 'vue'
 
 const projectId = 1
-const applicantId = 1
 
 const list = ref([])
 const summary = ref(null)
