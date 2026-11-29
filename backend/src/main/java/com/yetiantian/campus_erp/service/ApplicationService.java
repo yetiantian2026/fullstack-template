@@ -31,7 +31,9 @@ public class ApplicationService {
     public Application submit(Long projectId, Long applicantId, String purpose, BigDecimal amount) {
             Member me = currentUser(applicantId);
 
-            if (!"成员".equals(me.getRole())) throw new ForbiddenException("只有项目成员可以提交申请");
+        if (!"成员".equals(me.getRole()) && !"老师".equals(me.getRole())) {
+            throw new ForbiddenException("当前角色不能提交申请");
+        }
             if (projectRepository.countMembership(projectId, me.getId()) == 0) {
                 throw new ForbiddenException("你不在该项目中");
             }
