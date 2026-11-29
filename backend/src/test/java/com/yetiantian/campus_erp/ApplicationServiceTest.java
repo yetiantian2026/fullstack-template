@@ -193,4 +193,17 @@ public class ApplicationServiceTest {
         assertThat(u.getState()).isEqualTo(State.SETTLED);
         assertThat(u.getActualAmount()).isEqualByComparingTo("80");
     }
+
+    @Test
+    void 老师不能审批自己的申请() {
+        Project p = newProject("自审项目", "1000");
+        Member t = newMember("自审老师", "老师");
+        joinProject(p.getId(), t.getId());
+
+        Application app = service.submit(p.getId(), t.getId(), "买书", new BigDecimal("100"));
+
+        assertThatThrownBy(() -> service.approve(app.getId(), t.getId(), new BigDecimal("100")))
+                .isInstanceOf(ForbiddenException.class)
+                .hasMessageContaining("不能审批自己的申请");
+    }
 }
