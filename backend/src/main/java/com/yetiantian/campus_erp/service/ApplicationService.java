@@ -72,6 +72,63 @@ public class ApplicationService {
         return applicationRepository.save(application);
     }
 
+    @Transactional
+    public Application saveDraft(Long projectId, Long userId, String purpose, BigDecimal amount) {
+        Member me = currentUser(userId);
+        if (!"成员".equals(me.getRole()) && !"老师".equals(me.getRole())) {
+            throw new ForbiddenException("当前角色不能提交申请");
+        }
+        if (projectRepository.countMembership(projectId, me.getId()) == 0) {
+            throw new ForbiddenException("你不在该项目中");
+        }
+        Project project = projectRepository.findById(projectId)
+                .orElseThrow(() -> new RuntimeException("项目不存在"));
+
+        if (purpose == null || purpose.trim().isEmpty()) {
+            throw new RuntimeException("用途不能为空");
+        }
+        if (amount == null || amount.compareTo(BigDecimal.ZERO) <= 0) {
+            throw new RuntimeException("金额必须大于0");
+        }
+        if (amount.scale() > 2) {
+            throw new RuntimeException("金额最多两位小数");
+        }
+
+        Application app = new Application();
+        app.setProject(project);
+        app.setApplicant(me);
+        app.setPurpose(purpose.trim());
+        app.setApplyAmount(amount);
+        app.setState(State.DRAFT);
+        app.setCreatedAt(LocalDateTime.now());
+        return applicationRepository.save(app);
+    }
+
+    @Transactional
+    public Application submitDraft(Long id, Long userId) {
+        Application app = findApplication(id);
+        Member me = currentUser(userId);
+
+        if (!me.getId().equals(app.getApplicant().getId())) {
+            throw new ForbiddenException("只能提交自己的申请");
+        }
+        if (app.getState() != State.DRAFT) {
+            throw new RuntimeException("只有草稿可以提交");
+        }
+
+        Long projectId = app.getProject().getId();
+        BigDecimal available = app.getProject().getTotalAmount()
+                .subtract(sumFrozen(projectId))
+                .subtract(sumUsed(projectId));
+
+        if (available.compareTo(app.getApplyAmount()) < 0) {
+            throw new RuntimeException("经费不足");
+        }
+
+        app.setState(State.PENDING_L1);
+        return applicationRepository.save(app);
+    }
+
     private Member currentUser(Long userId) {
         if (userId == null) {
             throw new ForbiddenException("缺少身份信息");
@@ -161,8 +218,10 @@ public class ApplicationService {
         if (!me.getId().equals(app.getApplicant().getId())) {
             throw new ForbiddenException("只能取消自己的申请");
         }
-        if (app.getState() != State.PENDING_L1 && app.getState() != State.APPROVED) {
-            throw new RuntimeException("当前状态不允许取消");
+        if (app.getState() != State.PENDING_L1
+                && app.getState() != State.APPROVED
+                && app.getState() != State.DRAFT) {
+            throw new ForbiddenException("当前状态不允许取消");
         }
         if (reason == null || reason.trim().isEmpty()) {
             throw new RuntimeException("取消原因不能为空");

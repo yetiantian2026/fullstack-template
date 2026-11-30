@@ -206,4 +206,20 @@ public class ApplicationServiceTest {
                 .isInstanceOf(ForbiddenException.class)
                 .hasMessageContaining("不能审批自己的申请");
     }
+
+    @Test
+    void 草稿不占经费提交后才冻结() {
+        Project p = newProject("草稿项目", "1000");
+        Member m = newMember("草稿成员", "成员");
+        joinProject(p.getId(), m.getId());
+
+        Application app = service.saveDraft(p.getId(), m.getId(), "买书", new BigDecimal("300"));
+
+        assertThat(app.getState()).isEqualTo(State.DRAFT);
+        assertThat(service.sumFrozen(p.getId())).isEqualByComparingTo("0");
+
+        service.submitDraft(app.getId(), m.getId());
+
+        assertThat(service.sumFrozen(p.getId())).isEqualByComparingTo("300");
+    }
 }
