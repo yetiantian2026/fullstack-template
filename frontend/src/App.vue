@@ -1,5 +1,5 @@
 <script setup>
-import { ref, onMounted,watch } from 'vue'
+import { ref, onMounted, watch, computed } from 'vue'
 
 const projectId = ref(null)
 const projects = ref([])
@@ -15,6 +15,20 @@ const msgError = ref('')
 
 const form = ref({ purpose: '', amount: '' })
 const submitting = ref(false)
+const filter = ref('all')
+
+const filtered = computed(() => {
+  if (filter.value === 'mine') {
+    return list.value.filter(a => a.applicant?.id === currentUserId.value)
+  }
+  if (filter.value === 'pending') {
+    return list.value.filter(a => a.state === 'PENDING_L1')
+  }
+  if (filter.value === 'settle') {
+    return list.value.filter(a => a.state === 'APPROVED')
+  }
+  return list.value
+})
 
 const stateText = {
   DRAFT: '草稿',
@@ -224,6 +238,12 @@ onMounted(load)
 
     <section class="card">
       <h2>申请列表</h2>
+      <div class="tabs">
+        <button :class="['tab', { active: filter === 'all' }]" @click="filter = 'all'">全部</button>
+        <button :class="['tab', { active: filter === 'mine' }]" @click="filter = 'mine'">我的申请</button>
+        <button :class="['tab', { active: filter === 'pending' }]" @click="filter = 'pending'">待审批</button>
+        <button :class="['tab', { active: filter === 'settle' }]" @click="filter = 'settle'">待结算</button>
+      </div>
       <p v-if="loading" class="tip">加载中…</p>
       <p v-else-if="error" class="msg is-error">{{ error }}</p>
       <table v-else>
@@ -240,7 +260,10 @@ onMounted(load)
           </tr>
         </thead>
         <tbody>
-          <tr v-for="a in list" :key="a.id">
+          <tr v-if="filtered.length === 0">
+            <td colspan="7" style="text-align: center; padding: 20px;">没有找到相关数据哦~</td>
+          </tr>
+          <tr v-for="a in filtered" :key="a.id">
             <td class="muted">#{{ a.id }}</td>
             <td>{{ a.applicant?.name }}</td>
             <td>{{ a.purpose }}</td>
@@ -273,6 +296,22 @@ onMounted(load)
 </template>
 
 <style scoped>
+.tabs {
+  display: flex;
+  gap: 4px;
+  margin-bottom: 14px;
+}
+.tab {
+  padding: 6px 14px;
+  border: none;
+  background: transparent;
+  border-radius: 6px;
+  font-size: 13px;
+  color: #6b7280;
+  cursor: pointer;
+}
+.tab:hover { background: #f3f4f6; }
+.tab.active { background: #eef2ff; color: #2563eb; font-weight: 500; }
 /* 整体：居中的内容区 + 浅灰背景 */
 .page {
   max-width: 1100px;
