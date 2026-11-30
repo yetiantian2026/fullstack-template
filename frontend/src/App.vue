@@ -1,7 +1,8 @@
 <script setup>
-import { ref, onMounted,watch } from 'vue'
+import { ref, onMounted, watch, computed } from 'vue'
 
-const projectId = 1
+const projectId = ref(null)
+const projects = ref([])
 
 const list = ref([])
 const summary = ref(null)
@@ -14,6 +15,20 @@ const msgError = ref('')
 
 const form = ref({ purpose: '', amount: '' })
 const submitting = ref(false)
+const filter = ref('all')
+
+const filtered = computed(() => {
+  if (filter.value === 'mine') {
+    return list.value.filter(a => a.applicant?.id === currentUserId.value)
+  }
+  if (filter.value === 'pending') {
+    return list.value.filter(a => a.state === 'PENDING_L1')
+  }
+  if (filter.value === 'settle') {
+    return list.value.filter(a => a.state === 'APPROVED')
+  }
+  return list.value
+})
 
 const stateText = {
   DRAFT: '草稿',
@@ -38,23 +53,56 @@ async function api(url, options = {}) {
   return data
 }
 
-async function load() {
+async function loadProjectData() {
+  if (projectId.value == null) return
   loading.value = true
   error.value = ''
   try {
-        if (members.value.length === 0) {
-      members.value = await api('/api/members')
-      const saved = Number(localStorage.getItem('currentUserId'))
-      currentUserId.value = saved || members.value[0]?.id || null
-    }
-    list.value = await api(`/api/applications?projectId=${projectId}`)
-        summary.value = await api(`/api/projects/${projectId}/summary`)
+    list.value = await api(`/api/applications?projectId=${projectId.value}`)
+    summary.value = await api(`/api/projects/${projectId.value}/summary`)
   } catch (e) {
     error.value = e.message
   } finally {
     loading.value = false
   }
 }
+
+async function load() {
+  loading.value = true
+  error.value = ''
+  try {
+    if (members.value.length === 0) {
+      members.value = await api('/api/members')
+      const saved = Number(localStorage.getItem('currentUserId'))
+      currentUserId.value = saved || members.value[0]?.id || null
+    }
+
+    if (currentUserId.value == null) return
+
+    projects.value = await api(`/api/projects?memberId=${currentUserId.value}`)
+
+    // 当前选的项目不在新列表里，就选第一个
+    if (!projects.value.some(p => p.id === projectId.value)) {
+      projectId.value = projects.value[0]?.id ?? null
+    }
+    if (projectId.value == null) {
+      await loadProjectData()
+      return
+    }
+
+    list.value = await api(`/api/applications?projectId=${projectId.value}`)
+    summary.value = await api(`/api/projects/${projectId.value}/summary`)
+  } catch (e) {
+    error.value = e.message
+  } finally {
+    loading.value = false
+  }
+}
+
+watch(currentUserId, (v) => {
+  if (v != null) localStorage.setItem('currentUserId', v)
+  load()
+})
 
 async function submit() {
   message.value = ''
@@ -138,8 +186,14 @@ onMounted(load)
     <header class="header">
       <div>
         <h1>经费申请</h1>
-        <p class="subtitle">项目 {{ projectId }}<template v-if="summary"> · {{ summary.name }}</template></p>
+        <p class="subtitle">{{ summary?.name ?? '未选择项目' }}</p>
       </div>
+      <label class="identity">
+        <span>当前项目</span>
+        <select v-model="projectId" @change="loadProjectData">
+          <option v-for="p in projects" :key="p.id" :value="p.id">{{ p.name }}</option>
+        </select>
+      </label>
       <label class="identity">
         <span>当前身份</span>
         <select v-model="currentUserId">
@@ -184,6 +238,12 @@ onMounted(load)
 
     <section class="card">
       <h2>申请列表</h2>
+      <div class="tabs">
+        <button :class="['tab', { active: filter === 'all' }]" @click="filter = 'all'">全部</button>
+        <button :class="['tab', { active: filter === 'mine' }]" @click="filter = 'mine'">我的申请</button>
+        <button :class="['tab', { active: filter === 'pending' }]" @click="filter = 'pending'">待审批</button>
+        <button :class="['tab', { active: filter === 'settle' }]" @click="filter = 'settle'">待结算</button>
+      </div>
       <p v-if="loading" class="tip">加载中…</p>
       <p v-else-if="error" class="msg is-error">{{ error }}</p>
       <table v-else>
@@ -200,7 +260,10 @@ onMounted(load)
           </tr>
         </thead>
         <tbody>
-          <tr v-for="a in list" :key="a.id">
+          <tr v-if="filtered.length === 0">
+            <td colspan="7" style="text-align: center; padding: 20px;">没有找到相关数据哦~</td>
+          </tr>
+          <tr v-for="a in filtered" :key="a.id">
             <td class="muted">#{{ a.id }}</td>
             <td>{{ a.applicant?.name }}</td>
             <td>{{ a.purpose }}</td>
@@ -233,6 +296,22 @@ onMounted(load)
 </template>
 
 <style scoped>
+.tabs {
+  display: flex;
+  gap: 4px;
+  margin-bottom: 14px;
+}
+.tab {
+  padding: 6px 14px;
+  border: none;
+  background: transparent;
+  border-radius: 6px;
+  font-size: 13px;
+  color: #6b7280;
+  cursor: pointer;
+}
+.tab:hover { background: #f3f4f6; }
+.tab.active { background: #eef2ff; color: #2563eb; font-weight: 500; }
 /* 整体：居中的内容区 + 浅灰背景 */
 .page {
   max-width: 1100px;
