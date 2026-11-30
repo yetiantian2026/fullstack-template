@@ -118,7 +118,7 @@ async function submit() {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        projectId,
+        projectId: projectId.value,
         purpose: form.value.purpose,
         amount: form.value.amount,
       }),
@@ -131,6 +131,35 @@ async function submit() {
   } finally {
     submitting.value = false
   }
+}
+
+async function saveDraft() {
+  message.value = ''
+  msgError.value = ''
+  if (!form.value.purpose.trim()) {
+    msgError.value = '请填写用途'
+    return
+  }
+  try {
+    await api('/api/applications/drafts', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        projectId: projectId.value,
+        purpose: form.value.purpose,
+        amount: form.value.amount,
+      }),
+    })
+    message.value = '已保存草稿'
+    form.value = { purpose: '', amount: '' }
+    await loadProjectData()
+  } catch (e) {
+    msgError.value = e.message
+  }
+}
+
+async function submitDraft(a) {
+  await run(a.id, 'submit', {}, '已提交')
 }
 
 async function run(id, action, body, okText) {
@@ -228,6 +257,7 @@ onMounted(load)
       <div class="form-row">
         <input v-model="form.purpose" placeholder="用途，例如：采购温湿度传感器" />
         <input v-model="form.amount" placeholder="金额" type="number" step="0.01" />
+        <button class="btn" :disabled="submitting" @click="saveDraft">保存草稿</button>
         <button class="btn btn-primary" :disabled="submitting" @click="submit">
           {{ submitting ? '提交中…' : '提交申请' }}
         </button>
@@ -274,6 +304,10 @@ onMounted(load)
               <span class="badge" :class="'badge-' + a.state">{{ stateText[a.state] ?? a.state }}</span>
             </td>
             <td class="ops">
+              <template v-if="a.state === 'DRAFT'">
+                <button class="btn btn-sm btn-primary" @click="submitDraft(a)">提交</button>
+                <button class="btn btn-sm btn-ghost" @click="cancel(a)">取消</button>
+              </template>
               <template v-if="a.state === 'PENDING_L1'">
                 <button class="btn btn-sm" @click="approve(a)">批准</button>
                 <button class="btn btn-sm" @click="reject(a)">驳回</button>

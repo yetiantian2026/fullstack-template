@@ -69,4 +69,17 @@ public class ApplicationController {
     public List<Application> list(@RequestParam Long projectId) {
         return service.listByProject(projectId);
     }
+
+    @PostMapping("/drafts")
+    public Application saveDraft(@RequestHeader("X-User-Id") Long userId,
+                                 @RequestBody SubmitRequest req) {
+        return service.saveDraft(req.projectId(), userId, req.purpose(), req.amount());
+    }
+
+    @PostMapping("/{id}/submit")
+    public Application submitDraft(@PathVariable Long id,
+                                   @RequestHeader("X-User-Id") Long userId) {
+        service.submitDraft(id, userId);
+        return service.get(id);
+    }
 }
