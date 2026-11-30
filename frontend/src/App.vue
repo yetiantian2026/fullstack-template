@@ -1,7 +1,8 @@
 <script setup>
 import { ref, onMounted,watch } from 'vue'
 
-const projectId = 1
+const projectId = ref(null)
+const projects = ref([])
 
 const list = ref([])
 const summary = ref(null)
@@ -38,23 +39,56 @@ async function api(url, options = {}) {
   return data
 }
 
-async function load() {
+async function loadProjectData() {
+  if (projectId.value == null) return
   loading.value = true
   error.value = ''
   try {
-        if (members.value.length === 0) {
-      members.value = await api('/api/members')
-      const saved = Number(localStorage.getItem('currentUserId'))
-      currentUserId.value = saved || members.value[0]?.id || null
-    }
-    list.value = await api(`/api/applications?projectId=${projectId}`)
-        summary.value = await api(`/api/projects/${projectId}/summary`)
+    list.value = await api(`/api/applications?projectId=${projectId.value}`)
+    summary.value = await api(`/api/projects/${projectId.value}/summary`)
   } catch (e) {
     error.value = e.message
   } finally {
     loading.value = false
   }
 }
+
+async function load() {
+  loading.value = true
+  error.value = ''
+  try {
+    if (members.value.length === 0) {
+      members.value = await api('/api/members')
+      const saved = Number(localStorage.getItem('currentUserId'))
+      currentUserId.value = saved || members.value[0]?.id || null
+    }
+
+    if (currentUserId.value == null) return
+
+    projects.value = await api(`/api/projects?memberId=${currentUserId.value}`)
+
+    // 当前选的项目不在新列表里，就选第一个
+    if (!projects.value.some(p => p.id === projectId.value)) {
+      projectId.value = projects.value[0]?.id ?? null
+    }
+    if (projectId.value == null) {
+      await loadProjectData()
+      return
+    }
+
+    list.value = await api(`/api/applications?projectId=${projectId.value}`)
+    summary.value = await api(`/api/projects/${projectId.value}/summary`)
+  } catch (e) {
+    error.value = e.message
+  } finally {
+    loading.value = false
+  }
+}
+
+watch(currentUserId, (v) => {
+  if (v != null) localStorage.setItem('currentUserId', v)
+  load()
+})
 
 async function submit() {
   message.value = ''
@@ -138,8 +172,14 @@ onMounted(load)
     <header class="header">
       <div>
         <h1>经费申请</h1>
-        <p class="subtitle">项目 {{ projectId }}<template v-if="summary"> · {{ summary.name }}</template></p>
+        <p class="subtitle">{{ summary?.name ?? '未选择项目' }}</p>
       </div>
+      <label class="identity">
+        <span>当前项目</span>
+        <select v-model="projectId" @change="loadProjectData">
+          <option v-for="p in projects" :key="p.id" :value="p.id">{{ p.name }}</option>
+        </select>
+      </label>
       <label class="identity">
         <span>当前身份</span>
         <select v-model="currentUserId">
