@@ -16,5 +16,11 @@ public interface ProjectRepository extends JpaRepository<Project, Long> {
             "JOIN project_member pm ON p.id = pm.project_id " +
             "WHERE pm.member_id = :memberId", nativeQuery = true)
     List<Project> findByMemberId(@Param("memberId") Long memberId);
+
+    @Query(value = "SELECT COUNT(*) FROM project_member pm " +
+            "JOIN member m ON pm.member_id = m.id " +
+            "WHERE pm.project_id = :projectId AND m.role = '老师' AND m.id <> :excludeId",
+            nativeQuery = true)
+    int countOtherTeachers(@Param("projectId") Long projectId, @Param("excludeId") Long excludeId);
 }
 

@@ -61,6 +61,11 @@ public class ApplicationService {
             throw new RuntimeException("经费不足");
         }
 
+        if ("老师".equals(me.getRole())
+                && projectRepository.countOtherTeachers(projectId, me.getId()) == 0) {
+            throw new RuntimeException("项目中没有其他老师可以审批你的申请");
+        }
+
         Application application = new Application();
         application.setProject(project);
         application.setApplicant(applicant);
@@ -123,6 +128,11 @@ public class ApplicationService {
 
         if (available.compareTo(app.getApplyAmount()) < 0) {
             throw new RuntimeException("经费不足");
+        }
+
+        if ("老师".equals(me.getRole())
+                && projectRepository.countOtherTeachers(app.getProject().getId(), me.getId()) == 0) {
+            throw new RuntimeException("项目中没有其他老师可以审批你的申请");
         }
 
         app.setState(State.PENDING_L1);
